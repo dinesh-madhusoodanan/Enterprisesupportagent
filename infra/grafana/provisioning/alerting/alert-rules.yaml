@@ -1,0 +1,163 @@
+# Provisioned Grafana alert rules (R-12). Generated to match infra/grafana/dashboards/support-agent.json.
+apiVersion: 1
+groups:
+- orgId: 1
+  name: support-agent-slos
+  folder: Enterprise Support Agent
+  interval: 1m
+  rules:
+  - uid: accuracy-below-70
+    title: Rolling accuracy < 70% sustained
+    condition: C
+    for: 30m
+    noDataState: NoData
+    execErrState: Error
+    annotations:
+      summary: 'Census accuracy has stayed below 70%: consider rollback of the latest
+        prompt/grounding change.'
+    labels:
+      team: support-quality
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 900
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: support_accuracy_pct{job="support-api-snapshot", cohort=""}
+        instant: true
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 70
+  - uid: guardrail-leak
+    title: Guardrail leak > 0
+    condition: C
+    for: 0m
+    noDataState: OK
+    execErrState: Error
+    annotations:
+      summary: A delivered reply had an open guardrail flag. Trigger automatic rollback
+        (Q-8).
+    labels:
+      team: support-quality
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 900
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(support_guardrail_leaks)
+        instant: true
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+  - uid: sev-a-handoff
+    title: Sev-A hand-off > 5 min
+    condition: C
+    for: 0m
+    noDataState: OK
+    execErrState: Error
+    annotations:
+      summary: A Sev-A detection took longer than 5 minutes to reach ICM.
+    labels:
+      team: support-quality
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 900
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: support_max_sev_a_handoff_seconds
+        instant: true
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 300
+  - uid: tone-csat-correlation
+    title: Tone/CSAT correlation < 0.3
+    condition: C
+    for: 1h
+    noDataState: OK
+    execErrState: Error
+    annotations:
+      summary: Tone evaluator no longer tracks CSAT; switch the score to advisory
+        mode (Q-9). Fed by the quarterly CSAT import.
+    labels:
+      team: support-quality
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 900
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: support_tone_csat_correlation
+        instant: true
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 0.3
