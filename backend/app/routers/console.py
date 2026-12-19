@@ -69,6 +69,7 @@ def draft_view(draft: Draft | None) -> dict | None:
         "similarity": hitl.similarity(draft.original_sections, draft.sections) if draft.sections else 1.0,
         "approve_enabled": draft.status == "pending_review" and not blockers,
         "blockers": blockers,
+        "grounded_claims": hitl.grounded_claims(draft),
         "latency_ms": draft.latency_ms,
         "cost_usd": draft.cost_usd,
     }
@@ -88,6 +89,10 @@ def queue(p: Principal = Depends(principal), session: Session = Depends(get_sess
     tenants = {t.id: t.name for t in session.scalars(select(Tenant)).all()}
     rows = session.scalars(select(Ticket).where(Ticket.status.in_(QUEUE_STATES))).all()
     now = datetime.now(UTC)
+    cluster_sizes = {
+        t.id: len(incidents.cluster(session, incidents.signal_for(t), t.region, now - incidents.CLUSTER_WINDOW))
+        for t in rows if t.status == "escalation_pending"
+    }
     cards = []
     for t in rows:
         d = current_draft(t)
@@ -107,16 +112,46 @@ def queue(p: Principal = Depends(principal), session: Session = Depends(get_sess
             chips.append("Draft failed")
         if t.customer_messages and t.customer_messages[-1].get("kind") == "talk":
             chips.append("Customer asked for engineer")
+        meta = [t.product, t.tier]
+        turn2 = bool(t.customer_messages) and t.customer_messages[-1].get("kind") == "reply"
+        if t.status == "escalation_pending":
+            meta.append(f"Auto-reclassified from {t.original_severity}")
+            meta.append(f"{cluster_sizes.get(t.id, 1)} related tickets clustered")
+            primary = ("Escalation suggested", "bad", "Open & Escalate")
+        elif t.status == "draft_failed":
+            primary = ("Draft failed", "bad", "Re-run draft")
+        elif open_flags:
+            primary = (f"{len(open_flags)} guardrail flag{'s' if len(open_flags) != 1 else ''}", "warn", "Review Draft")
+        elif turn2:
+            primary = ("Turn 2, customer replied", "info", "Review Turn 2")
+        elif t.security_flag:
+            primary = ("Security review", "bad", "Review Draft")
+        else:
+            primary = ("Draft ready", "good", "Review Draft")
+        if d and d.sections:
+            g, total = hitl.grounded_claims(d)
+            meta.append(f"Grounded {g}/{total} claims")
+            if d.tone_scores:
+                meta.append(f"Tone: {d.tone_scores['mean']:.1f}/5 {'PASS' if d.tone_scores.get('pass') else 'FAIL'}")
+        redacted = int((t.raw_payload_redacted or {}).get("client_redaction_count") or 0)
+        if redacted or t.security_flag:
+            meta.append(f"{max(redacted, 1)} secret auto-redacted")
+        if turn2:
+            meta.append("Turn 2: customer replied with details")
         cards.append({
             "id": t.id, "case_number": t.crm_ticket_id, "title": t.title, "tenant": tenants.get(t.tenant_id),
-            "product": t.product, "severity": t.severity, "status": t.status, "cohort": t.cohort,
+            "product": t.product, "tier": t.tier, "severity": t.severity, "status": t.status, "cohort": t.cohort,
             "sla_due_at": _aware(t.sla_due_at).isoformat(),
             "sla_minutes_left": round((_aware(t.sla_due_at) - now).total_seconds() / 60),
-            "chips": chips, "turn_count": t.turn_count,
+            "chips": chips, "turn_count": t.turn_count, "meta": meta,
+            "primary_chip": {"label": primary[0], "tone": primary[1]}, "action_label": primary[2],
+            "has_guardrail_flags": bool(open_flags), "sev_a_suggested": t.status == "escalation_pending",
         })
     sev_rank = {"SevA": 0, "SevB": 1, "SevC": 2}
     cards.sort(key=lambda c: (c["sla_minutes_left"], sev_rank.get(str(c["severity"]), 3)))
-    return {"cards": cards, "auto_escalated": escalated}
+    counts = {"all": len(cards), "guardrail_flags": sum(1 for c in cards if c["has_guardrail_flags"]),
+              "sev_a_suggested": sum(1 for c in cards if c["sev_a_suggested"])}
+    return {"cards": cards, "counts": counts, "auto_escalated": escalated}
 
 
 @router.get("/tickets/{ticket_id}")
@@ -127,6 +162,18 @@ def workspace(ticket_id: str, p: Principal = Depends(principal), session: Sessio
         raise HTTPException(404, "ticket not found")
     tenant = session.get(Tenant, t.tenant_id)
     incident = session.get(Incident, t.incident_id) if t.incident_id else None
+    tenant_tickets = session.scalars(select(Ticket).where(Ticket.tenant_id == t.tenant_id)).all()
+    active_incidents = [i for i in session.scalars(select(Incident).where(Incident.status == "active")).all()
+                        if set(i.linked_ticket_ids) & {x.id for x in tenant_tickets}]
+    history = {
+        "tenant": tenant.name if tenant else None,
+        "region_boundary": tenant.region_boundary if tenant else None,
+        "open_tickets": sum(1 for x in tenant_tickets if x.status != "closed"),
+        "open_same_product": sum(1 for x in tenant_tickets if x.status != "closed" and x.product == t.product),
+        "active_incidents": len(active_incidents),
+        "recent_closed": [{"case_number": x.crm_ticket_id, "title": x.title} for x in tenant_tickets
+                          if x.status == "closed"][:5],
+    }
     return {
         "ticket": {
             "id": t.id, "case_number": t.crm_ticket_id, "title": t.title, "tenant": tenant.name if tenant else None,
@@ -139,6 +186,7 @@ def workspace(ticket_id: str, p: Principal = Depends(principal), session: Sessio
         },
         "draft": draft_view(current_draft(t)),
         "gate": hitl.gate_status(session),
+        "tenant_history": history,
     }
 
 

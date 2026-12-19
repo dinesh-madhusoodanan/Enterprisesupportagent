@@ -80,14 +80,14 @@ def test_console_blocks_then_enables_approve(client, seeded):
     assert r.json()["action"] == "edit"
     view = client.get(f"/api/support/tickets/{seeded['tickets']['S-1']}",
                       headers=as_("customer", seeded["tenants"]["fabrikam"])).json()
-    assert view["status"] == "Resolution ready"
+    assert view["status"] == "Your Turn"
     steps = next(s for s in view["response"]["sections"] if s["key"] == "steps")["steps"]
     assert not any("BypassIPReputation" in s["text"] for s in steps)
     assert view["response"]["turn2_checklist"]
     # S-1: the customer closes the case in Turn 1.
     closed = client.post(f"/api/support/tickets/{seeded['tickets']['S-1']}/actions", json={"action": "close"},
                          headers=as_("customer", seeded["tenants"]["fabrikam"])).json()
-    assert closed["status"] == "Closed" and closed["turn_count"] == 1
+    assert closed["status"] == "Resolved" and closed["turn_count"] == 1
     assert session_ticket_status(seeded) == "closed"
 
 

@@ -21,8 +21,8 @@ from app.services.replay import run_replay
 
 router = APIRouter(prefix="/api/fde", tags=["fde"])
 
-ROLLOUT_STAGES = ["Connect ticket feed", "Index grounding", "Layer guardrails", "Replay evaluation",
-                  "Autonomy step-up"]
+ROLLOUT_STAGES = ["Ticket Feed", "Grounding", "Guardrails", "Prove Accuracy",
+                  "Per-Type Autonomy"]
 
 
 class RunbookUpload(BaseModel):
@@ -102,13 +102,16 @@ def workspace(tenant_id: str, p: Principal = Depends(principal), session: Sessio
         "global_redlines": [{"id": r.id, "kind": r.kind, "message": r.message, "immutable": True}
                             for r in GLOBAL_REDLINES],
         "tenant_guardrails": [
-            {"id": g.id, "rule_type": g.rule_type, "pattern": g.pattern_or_prompt, "description": g.description}
+            {"id": g.id, "rule_type": g.rule_type, "pattern": g.pattern_or_prompt, "description": g.description,
+             "enforced_by": "guardrail engine" if g.rule_type == "forbidden_pattern" else "escalation routing"}
             for g in session.scalars(select(TenantGuardrail).where(TenantGuardrail.tenant_id == t.id)).all()
         ],
         "replay_runs": [{"id": r.id, "sample_size": r.sample_size, "accuracy_pct": r.accuracy_pct,
                          "groundedness_pct": r.groundedness_pct, "leaks_count": r.leaks_count,
                          "sev_a_recall_pct": r.sev_a_recall_pct, "edit_hotspots": r.edit_hotspots,
-                         "per_product": r.per_product, "note": r.note, "created_at": r.created_at.isoformat()}
+                         "per_product": r.per_product, "note": r.note, "created_at": r.created_at.isoformat(),
+                         "sev_a_detected": (r.extra or {}).get("sev_a_detected"),
+                         "sev_a_total": (r.extra or {}).get("sev_a_total")}
                         for r in runs],
         "doc_gaps": [{"id": g.id, "product": g.product, "description": g.description, "status": g.status}
                      for g in session.scalars(select(DocGap).where(DocGap.tenant_id == t.id)).all()],
@@ -116,6 +119,8 @@ def workspace(tenant_id: str, p: Principal = Depends(principal), session: Sessio
             "replay_accuracy_pct": latest.accuracy_pct if latest else None,
             "replay_sample": latest.sample_size if latest else 0,
             "live_accuracy_pct": gate["accuracy_pct"], "live_reviews": gate["reviews"],
+            "tenant_approval_without_edit_pct": hitl.census(session, tenant_id=t.id)["approval_without_edit_pct"],
+            "points_below_lock": round(settings.accuracy_lock_pct - latest.accuracy_pct, 1) if latest else None,
             "lock_pct": settings.accuracy_lock_pct, "lock_min_reviews": settings.accuracy_lock_min_reviews,
             "step_up_enabled": replay_ok and live_ok,
             "reason": None if (replay_ok and live_ok) else (

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { getSession, setSession, type Session } from "@/lib/session";
 
 const LINKS: Record<string, { href: string; label: string }[]> = {
-  customer: [{ href: "/support", label: "My cases" }],
+  customer: [{ href: "/support", label: "Open cases" }],
   engineer: [
     { href: "/console/queue", label: "Review queue" },
     { href: "/incident", label: "Incidents" },
@@ -21,12 +21,12 @@ const LINKS: Record<string, { href: string; label: string }[]> = {
   ],
 };
 
-const NAMES: Record<string, string> = {
-  customer: "Customer",
-  engineer: "Support Engineer",
-  icm: "ICM Owner",
-  fde: "FDE",
-  lead: "Team Lead",
+const SURFACE: Record<string, string> = {
+  customer: "Microsoft Enterprise Support",
+  engineer: "Support Engineer Console",
+  icm: "Engineering ICM",
+  fde: "FDE Tenant Workspace",
+  lead: "Support Quality",
 };
 
 export function Nav() {
@@ -39,36 +39,31 @@ export function Nav() {
     return () => window.removeEventListener("esa-session", sync);
   }, []);
   return (
-    <header className="border-b border-slate-200 bg-white">
-      <nav aria-label="Main" className="mx-auto flex max-w-7xl items-center gap-6 px-4 py-3">
-        <Link href="/" className="font-semibold text-slate-900">
-          Enterprise Support
+    <header className="bg-[#1b3358] text-white">
+      <nav aria-label="Main" className="mx-auto flex max-w-7xl flex-wrap items-center gap-5 px-4 py-3">
+        <Link href="/" className="text-lg font-semibold">
+          {s ? SURFACE[s.persona] : "Enterprise Support"}
         </Link>
         {s &&
           (LINKS[s.persona] ?? []).map((l) => (
-            <Link key={l.href} href={l.href} className="text-sm text-slate-700 hover:text-blue-800">
+            <Link key={l.href} href={l.href} className="text-sm text-blue-100 hover:text-white">
               {l.label}
             </Link>
           ))}
         <div className="ml-auto flex items-center gap-3 text-sm">
+          {s?.tenantName && <span className="rounded-full bg-[#2c4a78] px-3 py-1">{s.tenantName}</span>}
           {s ? (
-            <>
-              <span className="text-slate-700">
-                {NAMES[s.persona]}
-                {s.tenantName ? ` · ${s.tenantName}` : ""}
-              </span>
-              <button
-                className="btn-secondary"
-                onClick={() => {
-                  setSession(null);
-                  router.push("/");
-                }}
-              >
-                Sign out
-              </button>
-            </>
+            <button
+              className="rounded-full bg-white px-3 py-1 font-semibold text-[#1b3358]"
+              onClick={() => {
+                setSession(null);
+                router.push("/");
+              }}
+            >
+              Sign out
+            </button>
           ) : (
-            <Link href="/" className="btn-secondary">
+            <Link href="/" className="rounded-full bg-white px-3 py-1 font-semibold text-[#1b3358]">
               Sign in
             </Link>
           )}

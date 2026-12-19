@@ -172,6 +172,7 @@ class ReplayRun(Base):
     sev_a_recall_pct: Mapped[float] = mapped_column(Float, default=100.0)
     edit_hotspots: Mapped[list] = mapped_column(JSON, default=list)
     per_product: Mapped[dict] = mapped_column(JSON, default=dict)
+    extra: Mapped[dict] = mapped_column(JSON, default=dict)  # sev-A counts, policy hits
     note: Mapped[str] = mapped_column(String(300), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

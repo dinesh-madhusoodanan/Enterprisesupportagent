@@ -42,12 +42,16 @@ def _is_accurate(r: ReviewAction) -> bool:
     return False
 
 
-def census(session: Session, ticket_type: str | None = None, cohort: str | None = None) -> dict:
+def census(
+    session: Session, ticket_type: str | None = None, cohort: str | None = None, tenant_id: str | None = None
+) -> dict:
     q = select(ReviewAction).where(ReviewAction.action.in_(["approve", "edit", "reject"]))
     if ticket_type:
         q = q.where(ReviewAction.ticket_type == ticket_type)
     if cohort:
         q = q.where(ReviewAction.cohort == cohort)
+    if tenant_id:
+        q = q.where(ReviewAction.tenant_id == tenant_id)
     rows = session.scalars(q).all()
     n = len(rows)
     accurate = sum(1 for r in rows if _is_accurate(r))
@@ -105,6 +109,22 @@ def open_blockers(draft: Draft) -> list[str]:
     if draft.status != "pending_review":
         blockers.append(f"Draft is {draft.status}")
     return blockers
+
+
+GROUNDING_KINDS = ("unsupported_command", "uncited_claim", "unsupported_link", "unfaithful_claim")
+
+
+def grounded_claims(draft: Draft) -> tuple[int, int]:
+    """(grounded, total) claims: the assessment plus each recommended step."""
+    steps = (draft.sections or {}).get("steps", [])
+    if not steps and not (draft.sections or {}).get("assessment"):
+        return 0, 0
+    open_flags = [f for f in draft.guardrail_flags or [] if not f.get("resolved") and f["kind"] in GROUNDING_KINDS]
+    bad_steps = {f.get("step_id") for f in open_flags if f.get("step_id")}
+    bad_assessment = any(f.get("section") == "assessment" for f in open_flags)
+    total = len(steps) + 1
+    grounded = total - len([s for s in steps if s["id"] in bad_steps]) - int(bad_assessment)
+    return grounded, total
 
 
 def similarity(a: dict, b: dict) -> float:
@@ -214,7 +234,8 @@ def customer_response(draft: Draft, tenant: Tenant | None) -> dict:
                   | {int(x) for x in re.findall(r"\[(\d+)\]", s.get("assessment", ""))})
     sources = [
         {"n": c["n"], "title": c["title"], "url": c.get("url") if c["scope"] == "global" else None,
-         "attribution": (f"{c['repo']} ({c['license']})" if c["scope"] == "global" else "Your organization's runbook")}
+         "attribution": (f"{c['repo']} ({c['license']})" if c["scope"] == "global" else "Your organization's runbook"),
+         "version": c.get("version")}
         for c in draft.citations if c["n"] in used
     ]
     return {
@@ -244,8 +265,8 @@ CUSTOMER_STATUS = {
     "escalation_pending": ("Under Specialist Review", 3),
     "escalated": ("Under Specialist Review", 3),
     "draft_failed": ("Under Specialist Review", 3),
-    "awaiting_customer": ("Resolution ready", 4),
-    "closed": ("Closed", 5),
+    "awaiting_customer": ("Your Turn", 4),
+    "closed": ("Resolved", 5),
 }
 
 
@@ -268,13 +289,14 @@ def customer_view(session: Session, ticket: Ticket) -> dict:
         "severity": ticket.severity,
         "status": label,
         "progress_step": step,
-        "progress_steps": ["Received", "Diagnosed", "Under Specialist Review", "Resolution ready", "Closed"],
+        "progress_steps": ["Received", "Diagnosed", "Under Specialist Review", "Your Turn", "Resolved"],
         "expected_wait_minutes": settings.expected_review_wait_min if step == 3 else None,
         "security_notice": (
             "We hid a secret before it was stored. Support never needs secrets. Rotate it now."
             if ticket.security_flag else None
         ),
         "description": p.get("description", ""),
+        "region": ticket.region,
         "response": ticket.delivered_response if ticket.status in ("awaiting_customer", "closed") else None,
         "advisories": advisories,
         "turn_count": ticket.turn_count,

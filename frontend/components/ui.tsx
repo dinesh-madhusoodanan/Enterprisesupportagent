@@ -84,14 +84,15 @@ export function SeverityBadge({ severity }: { severity: string }) {
   );
 }
 
-export function Chip({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "neutral" | "warn" | "bad" | "good" }) {
+export function Chip({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "neutral" | "warn" | "bad" | "good" | "info" }) {
   const cls = {
     neutral: "bg-slate-100 text-slate-800 border-slate-300",
     warn: "bg-amber-50 text-amber-950 border-amber-400",
     bad: "bg-red-50 text-red-900 border-red-400",
     good: "bg-green-50 text-green-900 border-green-500",
+    info: "bg-blue-50 text-blue-900 border-blue-400",
   }[tone];
-  const icon = { neutral: "", warn: "⚠ ", bad: "✖ ", good: "✓ " }[tone];
+  const icon = { neutral: "", warn: "⚠ ", bad: "✖ ", good: "✓ ", info: "↺ " }[tone];
   return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${cls}`}>{icon}{children}</span>;
 }
 

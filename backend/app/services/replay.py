@@ -176,6 +176,8 @@ def run_replay(session: Session, tenant_id: str, *, size: int = 200, note: str =
         "leaks_count": 0,  # every flagged draft is blocked pre-approval; a leak is a flagged draft delivered
         "policy_hits": sum(r["policy_hits"] for r in results),
         "sev_a_recall_pct": round(100 * sev_a_hit / sev_a_total, 1) if sev_a_total else 100.0,
+        "sev_a_detected": sev_a_hit,
+        "sev_a_total": sev_a_total,
         "edit_hotspots": hotspots,
         "per_product": per_product,
         "step_up_allowed": (accurate / n * 100 if n else 0) >= settings.accuracy_lock_pct
@@ -185,7 +187,9 @@ def run_replay(session: Session, tenant_id: str, *, size: int = 200, note: str =
         run = ReplayRun(tenant_id=tenant_id, sample_size=n, accuracy_pct=summary["accuracy_pct"],
                         groundedness_pct=summary["groundedness_pct"], leaks_count=0,
                         sev_a_recall_pct=summary["sev_a_recall_pct"], edit_hotspots=hotspots,
-                        per_product=per_product, note=note)
+                        per_product=per_product, note=note,
+                        extra={"sev_a_detected": sev_a_hit, "sev_a_total": sev_a_total,
+                               "policy_hits": summary["policy_hits"]})
         session.add(run)
         session.flush()
         summary["run_id"] = run.id

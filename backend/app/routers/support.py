@@ -66,6 +66,28 @@ def meta(p: Principal = Depends(principal), session: Session = Depends(get_sessi
             "rotation_url": "https://learn.microsoft.com/entra/identity-platform/howto-create-service-principal-portal"}
 
 
+@router.get("/service-health")
+def service_health(p: Principal = Depends(principal), session: Session = Depends(get_session)) -> dict:
+    """Public-safe health view: only incidents whose customer statement passed brand check and was approved."""
+    require(p, "customer")
+    from app.models import Incident
+
+    own_regions = {t.region for t in session.scalars(select(Ticket).where(Ticket.tenant_id == p.tenant_id)).all()}
+    advisories = []
+    affected_products: set[str] = set()
+    for inc in session.scalars(select(Incident).where(Incident.status == "active")).all():
+        if not inc.statement_approved:
+            continue
+        products = inc.findings.get("products") or []
+        affected_products.update(products)
+        advisories.append({"id": inc.findings.get("icm_id") or inc.id[:8], "products": products, "region": inc.region,
+                           "text": inc.customer_statement, "affects_you": inc.region in own_regions})
+    return {
+        "advisories": advisories,
+        "healthy": [prod for prod in PRODUCTS if prod not in affected_products],
+    }
+
+
 @router.post("/tickets", status_code=201)
 def create_ticket(
     body: TicketCreate, background: BackgroundTasks, p: Principal = Depends(principal),

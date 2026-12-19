@@ -25,7 +25,7 @@ def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
-def _signal(ticket: Ticket) -> str:
+def signal_for(ticket: Ticket) -> str:
     codes = ERROR_CODE.findall(ticket_text(ticket))
     return codes[0] if codes else f"{ticket.product} outage"
 
@@ -67,7 +67,7 @@ def draft_statement(signal: str, region: str | None, product: str, next_update: 
 def escalate(session: Session, ticket: Ticket, *, auto: bool, actor: str = "engineer") -> Incident:
     """Escalate a ticket to ICM, joining an active incident for the same signal + region if one exists."""
     with telemetry.stage_span("escalate.route", ticket, auto=auto) as span:
-        signal = _signal(ticket)
+        signal = signal_for(ticket)
         incident = session.scalars(
             select(Incident).where(
                 Incident.status == "active", Incident.common_signal == signal, Incident.region == ticket.region
