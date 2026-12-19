@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import Principal, principal, require
@@ -80,9 +80,14 @@ def workspace(tenant_id: str, p: Principal = Depends(principal), session: Sessio
         select(GroundingSource).where((GroundingSource.tenant_id.is_(None)) | (GroundingSource.tenant_id == t.id))
         .order_by(GroundingSource.indexed_at.desc())
     ).all()
-    chunk_counts: dict[str, int] = {}
-    for c in session.scalars(select(Chunk).where((Chunk.tenant_id.is_(None)) | (Chunk.tenant_id == t.id))).all():
-        chunk_counts[c.source_id] = chunk_counts.get(c.source_id, 0) + 1
+    chunk_counts: dict[str, int] = {
+        source_id: int(n)
+        for source_id, n in session.execute(
+            select(Chunk.source_id, func.count(Chunk.id))
+            .where((Chunk.tenant_id.is_(None)) | (Chunk.tenant_id == t.id))
+            .group_by(Chunk.source_id)
+        ).all()
+    }
     runs = session.scalars(select(ReplayRun).where(ReplayRun.tenant_id == t.id)
                            .order_by(ReplayRun.created_at.desc())).all()
     latest = runs[0] if runs else None

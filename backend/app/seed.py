@@ -45,7 +45,7 @@ def _ticket(session: Session, tenant_id: str, payload: dict, created_at: datetim
 
 
 def seed(session: Session) -> dict:
-    data = json.loads((FIXTURES / "seed_scenarios.json").read_text())
+    data = json.loads((FIXTURES / "seed_scenarios.json").read_text(encoding="utf-8"))
     sc = data["scenarios"]
     now = datetime.now(UTC)
     index_global_corpus(session)
@@ -102,7 +102,7 @@ def seed(session: Session) -> dict:
     s7 = sc["S-7_S-8"]
     contoso = tenants[s7["tenant"]]
     for rb in s7["runbooks"]:
-        index_document(session, (FIXTURES / "runbooks" / rb).read_text(), tenant_id=contoso.id,
+        index_document(session, (FIXTURES / "runbooks" / rb).read_text(encoding="utf-8"), tenant_id=contoso.id,
                        default_repo="Contoso runbooks", doc_path=rb)
     for g in s7["guardrails"]:
         session.add(TenantGuardrail(tenant_id=contoso.id, **g))

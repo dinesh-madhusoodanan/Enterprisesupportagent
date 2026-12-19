@@ -43,7 +43,7 @@ def deploy_correlation(region: str | None, first_seen: datetime) -> list[dict]:
     out = []
     # Local stand-in for the deployment-feed adapter. Fixture entries may use "offset_minutes"
     # (relative to now) so the seeded demo always has a deployment shortly before the first ticket.
-    for d in json.loads(DEPLOYMENTS_FILE.read_text()):
+    for d in json.loads(DEPLOYMENTS_FILE.read_text(encoding="utf-8")):
         at = (datetime.now(UTC) + timedelta(minutes=d["offset_minutes"])) if "offset_minutes" in d \
             else datetime.fromisoformat(d["at"])
         d = {**d, "at": at.isoformat()}
