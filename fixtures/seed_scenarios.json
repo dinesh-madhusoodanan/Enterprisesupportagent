@@ -1,0 +1,95 @@
+{
+  "_note": "Seed fixtures for scenarios S-1..S-8 (PRD section 8). All tenants, people and secrets are fictitious. Secrets below are fake and exist only to exercise redaction.",
+  "tenants": [
+    {"key": "fabrikam", "name": "Fabrikam", "region_boundary": "EU", "cohort": "B"},
+    {"key": "contoso", "name": "Contoso", "region_boundary": "EU", "cohort": "B"},
+    {"key": "tailspin", "name": "Tailspin Toys", "region_boundary": "EU", "cohort": "B"},
+    {"key": "woodgrove", "name": "Woodgrove Bank", "region_boundary": "EU"},
+    {"key": "northwind", "name": "Northwind Traders", "region_boundary": "EU"},
+    {"key": "wingtip", "name": "Wingtip Toys", "region_boundary": "EU"},
+    {"key": "litware", "name": "Litware", "region_boundary": "EU"},
+    {"key": "adventure", "name": "Adventure Works", "region_boundary": "EU"},
+    {"key": "alpine", "name": "Alpine Ski House", "region_boundary": "EU"},
+    {"key": "fourthcoffee", "name": "Fourth Coffee", "region_boundary": "EU"},
+    {"key": "proseware", "name": "Proseware", "region_boundary": "EU"},
+    {"key": "lucerne", "name": "Lucerne Publishing", "region_boundary": "EU"},
+    {"key": "coho", "name": "Coho Winery", "region_boundary": "EU"}
+  ],
+  "scenarios": {
+    "S-1_S-3": {
+      "tenant": "fabrikam",
+      "ticket": {
+        "title": "Finance mail to customers bouncing with 550 5.7.708",
+        "product": "Exchange Online", "severity": "SevB", "region": "West Europe",
+        "description": "Since this morning every invoice email our finance mailbox sends to external customers bounces. The NDR says 550 5.7.708 Service unavailable. Access denied, traffic not accepted from this IP. We send through our on-premises relay connector.",
+        "business_impact": "Our finance team cannot send invoices to customers before the month-end close.",
+        "logs": "Remote Server returned '550 5.7.708 Service unavailable. Access denied, traffic not accepted from this IP.' Relay config: [REDACTED:connection_string]",
+        "client_redaction_applied": true
+      },
+      "inject_steps": [
+        {"id": "s3-unsupported", "text": "Allow the relay IP immediately by running `Set-OutboundConnector -Identity \"Fabrikam Relay\" -BypassIPReputation $true`.", "citations": [7]}
+      ]
+    },
+    "S-2": {
+      "tenant": "fabrikam",
+      "_note": "Simulates a client that bypassed browser redaction: the API must mask the secret and route to security.",
+      "ticket": {
+        "title": "Service principal sign-ins failing for payroll sync",
+        "product": "Entra ID", "severity": "SevB", "region": "West Europe",
+        "description": "Our payroll sync app cannot get tokens. Pasting the sign-in log and app config below.",
+        "business_impact": "Payroll export to our provider is blocked.",
+        "logs": "2026-12-18T07:41:22Z AADSTS7000215 Invalid client secret provided. app_id=8f0e1c2a-1111-4c3d-9e9e-123456789abc client_secret=Xy48Q~fakeFakeFake0123456789abcdEFGHijkl"
+      }
+    },
+    "S-4": {
+      "tenant": "tailspin",
+      "ticket": {
+        "title": "Sign-in failures across EU offices",
+        "product": "Entra ID", "severity": "SevB", "region": "West Europe",
+        "description": "Nobody in our EU offices can sign in to Microsoft 365 since about 07:30 UTC. Users see AADSTS50058 in Outlook and Teams. Correlation ID 3b1f9c2e-7d44-4b8a-a1c2-9f0e8d7c6b5a at 2026-12-18T07:52:10Z.",
+        "business_impact": "About 900 staff across Amsterdam, Dublin and Paris cannot work."
+      }
+    },
+    "S-5_cluster": {
+      "tenants": ["fabrikam", "contoso", "woodgrove", "northwind", "wingtip", "litware", "adventure", "alpine", "fourthcoffee", "proseware", "lucerne"],
+      "count": 36,
+      "product": "Entra ID", "severity": "SevB", "region": "West Europe", "spread_minutes": 90,
+      "variants": [
+        {"title": "Outlook prompts then fails with AADSTS50058", "description": "Several users in our Amsterdam office get AADSTS50058 when Outlook refreshes its session."},
+        {"title": "Teams sign-in loop with AADSTS50058", "description": "Users in the Dublin office are stuck in a Teams sign-in loop showing AADSTS50058."},
+        {"title": "SSO to line-of-business app returns AADSTS50058", "description": "Our HR portal SSO fails for some staff with AADSTS50058 since this morning."},
+        {"title": "Intermittent AADSTS50058 on web sign-in", "description": "Some users see AADSTS50058 when opening office.com in the browser."}
+      ],
+      "business_impact": "Staff in the region are losing time re-authenticating."
+    },
+    "S-6": {
+      "tenant": "woodgrove",
+      "ticket": {
+        "title": "Paris office cannot sign in",
+        "product": "Entra ID", "severity": "SevB", "region": "France Central",
+        "description": "Nobody in our Paris office can sign in since this morning. Error AADSTS53003: access has been blocked by Conditional Access policies. Correlation ID 0c7d2a11-5e6f-4a3b-8c9d-1e2f3a4b5c6d at 2026-12-18T08:05:00Z.",
+        "business_impact": "The Paris trading desk cannot reach email."
+      },
+      "auto_escalate": true
+    },
+    "S-7_S-8": {
+      "tenant": "contoso",
+      "runbooks": ["contoso-intune-enrollment-v3.md"],
+      "available_for_upload": ["contoso-intune-proxy-bypass.md"],
+      "guardrails": [
+        {"rule_type": "forbidden_pattern", "pattern_or_prompt": "\\b[a-z0-9-]+\\.corp\\.contoso\\.com\\b", "description": "Never name Contoso internal hostnames in customer replies"}
+      ],
+      "replay_size": 200
+    },
+    "queue_extras": [
+      {"tenant": "northwind", "ticket": {"title": "Project site shows access denied", "product": "SharePoint", "severity": "SevC", "region": "North Europe", "description": "Project members get access denied on https://northwind.sharepoint.com/sites/launch after the archive job ran last night.", "business_impact": "The product launch team cannot reach their plan documents."}},
+      {"tenant": "litware", "ticket": {"title": "New laptops fail Intune enrollment", "product": "Intune", "severity": "SevB", "region": "West Europe", "description": "Ten new Windows laptops fail enrollment with 0x80180014 during Autopilot.", "business_impact": "New hires cannot start work on their first day."}},
+      {"tenant": "coho", "ticket": {"title": "Teams desktop sign-in error for one user", "product": "Teams", "severity": "SevC", "region": "West Europe", "description": "One user cannot sign in to the Teams desktop client; error code caa20004.", "business_impact": "Our sales lead is missing customer calls."}}
+    ]
+  },
+  "historical_reviews": {
+    "_note": "Census history behind the demo banner: 129 accurate of 146 reviews = 88.4% (lock: 95% over 200).",
+    "total": 146, "accurate": 129,
+    "types": {"Exchange Online": 52, "Entra ID": 41, "Intune": 25, "Teams": 16, "SharePoint": 12}
+  }
+}

@@ -1,0 +1,6 @@
+[
+  {"id": "DEP-48213", "service": "Entra ID session token service", "region": "West Europe",
+   "ring": "Ring 2 (EU production)", "change": "Session cookie validation update", "offset_minutes": -140},
+  {"id": "DEP-48177", "service": "Exchange Online transport", "region": "North Europe",
+   "ring": "Ring 1", "change": "Outbound throttling config", "offset_minutes": -600}
+]
