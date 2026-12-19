@@ -140,6 +140,12 @@ def _impact_phrase(synthesis: dict) -> str:
     return "this is disrupting your users' work"
 
 
+def _plain(text: str) -> str:
+    """Flatten Markdown links and emphasis from source docs: '[Uninstall Teams](url)' -> 'Uninstall Teams (url)'."""
+    text = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r"\1 (\2)", text)
+    return re.sub(r"(\*\*|__)(.+?)\1", r"\2", text).strip()
+
+
 def _compose_offline(synthesis: dict, passages: list[Retrieved], hypotheses: list[dict]) -> dict:
     product = synthesis.get("product", "the service")
     codes = synthesis.get("error_codes") or []
@@ -156,14 +162,22 @@ def _compose_offline(synthesis: dict, passages: list[Retrieved], hypotheses: lis
         assessment = "We could not match this issue to a documented cause yet."
 
     # Steps: the numbered resolution lines of the best-matching document(s).
+    # Prefer the document behind the primary hypothesis, so steps and assessment come from the same
+    # article even when a broad corpus (e.g. synced Microsoft support articles) returns neighbours.
     steps: list[dict] = []
-    for i, p in enumerate(passages, start=1):
-        if "resolution" not in p.section.lower() and "proxy" not in p.section.lower():
+    primary_source = passages[primary["citations"][0] - 1].source_id if primary and passages else None
+    fix_words = ("resolution", "proxy", "fix", "solution", "workaround", "resolve")
+    ranked = sorted(
+        enumerate(passages, start=1),
+        key=lambda ip: (ip[1].source_id != primary_source, not any(w in ip[1].section.lower() for w in fix_words)),
+    )
+    for i, p in ranked:
+        if not any(w in p.section.lower() for w in fix_words) and p.source_id != primary_source:
             continue
         for line in p.content.splitlines():
             m = _NUMBERED.match(line)
             if m:
-                steps.append({"id": _sid(), "text": m.group(1).strip(), "citations": [i]})
+                steps.append({"id": _sid(), "text": _plain(m.group(1)), "citations": [i]})
         if len(steps) >= 3:
             break
     steps = steps[:5]

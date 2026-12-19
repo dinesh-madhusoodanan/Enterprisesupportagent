@@ -21,11 +21,14 @@ services:
       LLM_MODEL: ${LLM_MODEL:-claude-opus-5-5}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_COMPATIBLE_BASE_URL: ${OPENAI_COMPATIBLE_BASE_URL:-}
+      MSDOCS_SYNC: ${MSDOCS_SYNC:-1}
+      MSDOCS_PRODUCTS: ${MSDOCS_PRODUCTS:-exchange,entra,intune,teams,sharepoint,m365}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: support-agent-api
       CORS_ORIGINS: http://localhost:3000
       GRAFANA_URL: http://localhost:3001
     ports: ["8000:8000"]
+    volumes: [msdocs:/app/backend/.cache/msdocs]
     depends_on:
       postgres: { condition: service_healthy }
       otel-collector: { condition: service_started }
@@ -74,3 +77,4 @@ services:
 
 volumes:
   pgdata:
+  msdocs:

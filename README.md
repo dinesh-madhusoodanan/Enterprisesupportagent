@@ -8,6 +8,7 @@ A grounded, human-gated support agent for Microsoft 365, Entra ID, Intune, Teams
 | [docs/architecture.md](docs/architecture.md) | Components, pipeline, data model, API, security, telemetry, deployment, known limits |
 | [docs/design.md](docs/design.md) | UX per surface, mapped to the UX mocks with screenshots of the built screens; agent design and decisions |
 | [docs/use-cases.md](docs/use-cases.md) | UC-1 to UC-9 (one per scenario), cross-cutting cases, traceability to tests |
+| [docs/run-locally.md](docs/run-locally.md) | Run on your own machine, grounded in Microsoft's public support articles |
 
 ## Surfaces
 
@@ -23,12 +24,24 @@ Sign-in is a demo persona picker on `/` (no real auth in this build).
 
 ## Run it locally (no Docker)
 
-Requires Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node 22+ and pnpm 10.
+Requires Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node 22+, pnpm 10 and git. One command does everything, including indexing Microsoft's public support articles ([MicrosoftDocs/SupportArticles-docs](https://github.com/MicrosoftDocs/SupportArticles-docs), the source of learn.microsoft.com/troubleshoot) for grounding. Full guide: [docs/run-locally.md](docs/run-locally.md).
+
+```powershell
+copy .env.example .env                                   # optional: LLM_PROVIDER=anthropic + key
+powershell -ExecutionPolicy Bypass -File scripts\run-local.ps1   # Windows
+```
+
+```bash
+scripts/run-local.sh                                     # macOS / Linux / WSL
+```
+
+Or step by step:
 
 ```bash
 pnpm install
 cd backend && uv sync
 uv run python -m app.seed --reset          # SQLite at backend/support_agent.db, all demo scenarios
+uv run python -m app.msdocs sync           # index Microsoft support articles (about 1,300, a few seconds)
 uv run uvicorn app.main:app --port 8000    # API
 # in another terminal, from the repo root
 pnpm dev                                   # web on http://localhost:3000
